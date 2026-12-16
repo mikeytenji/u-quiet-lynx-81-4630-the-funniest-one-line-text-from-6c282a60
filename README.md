@@ -60,12 +60,17 @@ producing an entry the gate would reject:
 
 - 1-120 characters, exactly one line, no tabs, no double spaces, no
   leading or trailing whitespace
-- printable ASCII only, so character count and byte count agree
-- the load-bearing fragments ("other sock", "terms:", "one (1) chin
-  scratch") present in order, and the exact ending "nobody asks where
-  it was" intact
+- no control characters (C0, DEL, or C1, checked by code point) and
+  printable ASCII only, so character count and byte count agree
+- the four joke beats strictly in order — discovery ("i found your other
+  sock."), contract ("terms:"), price ("one (1) chin scratch"), punch
+  ("and nobody asks where it was") — opening and exact ending intact
+- the voice stays lowercase with deadpan punctuation only (`.`, `:`, `(`,
+  `)`): a capital or an excited `!`/`?` would break the flat 3 A.M. text
+  tone the joke depends on
 - the file is written as exact UTF-8 bytes with no trailing newline, then
   read back and compared byte-for-byte; any mismatch raises an error
 
-On success it prints the line plus its character, byte, and word counts and
-the destination path.
+On success it prints the line, its character count against the 120 cap,
+byte and word counts, confirmation that all four beats and the read-back
+verified, and the destination path.

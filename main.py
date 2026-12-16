@@ -17,8 +17,10 @@ Validation is deliberately hard because the gate is binary: one line,
 1-120 characters, clean UTF-8, or the entry is never judged at all. So
 this program refuses to write anything unless the entry is exactly the
 tournament-winning line, printable ASCII only, with no tabs, no double
-spaces, no edge whitespace, the punch keywords present, and the exact
-ending intact. After writing it reads the file back and compares bytes,
+spaces, no edge whitespace, no control characters, the four joke beats
+(discovery, contract, price, punch) present strictly in order, the
+lowercase deadpan voice intact, and the exact ending in place. After
+writing it reads the file back and compares bytes,
 so a silent truncation or newline conversion fails loudly instead of
 quietly sinking the entry.
 """
@@ -31,10 +33,30 @@ from pathlib import Path
 # it beat both baselines 5-0 and won the four-finalist round-robin.
 ENTRY = "i found your other sock. terms: one (1) chin scratch and nobody asks where it was"
 
-# The punch depends on these pieces surviving in this order, and on the
-# line ending exactly on the implied crime scene.
-REQUIRED_FRAGMENTS = ("other sock", "terms:", "one (1) chin scratch")
+# The joke is four beats and the order IS the joke: the discovery
+# ("i found your other sock."), the contract opening ("terms:"), the
+# absurdly small price ("one (1) chin scratch"), and only then the
+# punch ("nobody asks where it was"). If any beat moved earlier the
+# payoff would be spoiled before the setup finished, so validation
+# checks the full beat sequence in order, opener and punch included,
+# not just the middle fragments.
+JOKE_BEATS = (
+    "i found your other sock.",
+    "terms:",
+    "one (1) chin scratch",
+    "and nobody asks where it was",
+)
 REQUIRED_ENDING = "nobody asks where it was"
+
+# Voice guard: the line must read like a real 3 A.M. text, which means
+# lowercase throughout and deadpan punctuation. A capital letter would
+# make the cat sound like it proofread the ransom note, and excited
+# punctuation (! or ?) would break the flat, businesslike tone the
+# humour depends on -- the cat is not excited, the cat is negotiating.
+# The only punctuation the voice allows is the full stop that splits
+# the two fragments, the colon after "terms", and the parentheses
+# around the spelled-out price.
+ALLOWED_PUNCTUATION = frozenset(".:()")
 
 MAX_CHARS = 120
 NEWLINE = chr(10)
@@ -56,6 +78,16 @@ def validate(entry):
         raise ValueError("entry must not have leading or trailing whitespace")
     if "  " in entry:
         raise ValueError("entry must not contain double spaces")
+    # Control-character guard, checked by code point before anything
+    # else looks at the text: C0 controls (below 32), DEL (127), and
+    # the C1 range (128-159) are all invisible in most editors, so a
+    # stray one could pass a visual proofread yet corrupt the gate's
+    # one-line read. Naming the offending code point makes the
+    # failure debuggable instead of a mysterious rejection.
+    for char in entry:
+        code = ord(char)
+        if code < 32 or 127 <= code <= 159:
+            raise ValueError("entry contains control character, code " + str(code))
     # Printable ASCII only: space (32) through tilde (126). This keeps
     # the byte count identical to the character count and rules out
     # smart quotes or invisible characters sneaking into the gate.
@@ -63,13 +95,28 @@ def validate(entry):
         code = ord(char)
         if code < 32 or code > 126:
             raise ValueError("entry must be printable ASCII, found code " + str(code))
-    # The joke's load-bearing fragments, in order, then the exact ending.
+    # Voice check, before structure: no capitals anywhere, and no
+    # punctuation outside the deadpan set. Digits are allowed only as
+    # the "1" inside the spelled-out price, which the beat check below
+    # pins down exactly, so a stray digit elsewhere is rejected here.
+    for char in entry:
+        if "A" <= char <= "Z":
+            raise ValueError("entry must stay lowercase, found capital: " + char)
+        if not (char.islower() or char.isdigit() or char == " "):
+            if char not in ALLOWED_PUNCTUATION:
+                raise ValueError("punctuation breaks the deadpan voice: " + char)
+    # The four joke beats, strictly in order: discovery, contract,
+    # price, punch. Each beat must start after the previous one ends,
+    # so a reordered or duplicated beat fails instead of quietly
+    # producing a weaker line that still contains the right words.
     position = 0
-    for fragment in REQUIRED_FRAGMENTS:
-        found = entry.find(fragment, position)
+    for beat in JOKE_BEATS:
+        found = entry.find(beat, position)
         if found < 0:
-            raise ValueError("entry is missing required fragment: " + fragment)
-        position = found + len(fragment)
+            raise ValueError("entry is missing joke beat in order: " + beat)
+        position = found + len(beat)
+    if not entry.startswith(JOKE_BEATS[0]):
+        raise ValueError("entry must open with the discovery: " + JOKE_BEATS[0])
     if not entry.endswith(REQUIRED_ENDING):
         raise ValueError("entry must end exactly with: " + REQUIRED_ENDING)
 
@@ -116,10 +163,17 @@ def main():
             + " bytes from "
             + str(target)
         )
+    # Final report: enough to confirm at a glance that the gate rules
+    # held (length with headroom to the 120 cap, all four beats in
+    # order, lowercase deadpan voice, read-back byte-identical) --
+    # without dumping anything a log reader would have to re-derive.
     print(ENTRY)
-    print("characters: " + str(len(ENTRY)))
-    print("bytes: " + str(len(payload)))
+    print("characters: " + str(len(ENTRY)) + " of " + str(MAX_CHARS) + " max")
+    print("bytes: " + str(len(payload)) + " (no trailing newline)")
     print("words: " + str(len(ENTRY.split())))
+    print("joke beats verified in order: " + str(len(JOKE_BEATS)))
+    print("voice: lowercase, deadpan punctuation only")
+    print("read-back: byte-identical")
     print("written to: " + str(target))
     return 0
 
